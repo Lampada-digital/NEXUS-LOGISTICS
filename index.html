@@ -1,0 +1,2403 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEXUS LOGISTICS — Global Freight Command</title>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Space+Grotesk:wght@300;400;500;600;700&family=Orbitron:wght@400;500;600;700;800;900&family=Bebas+Neue&display=swap" rel="stylesheet">
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        :root {
+            --bg: #0a0a0a;
+            --bg-2: #111111;
+            --bg-3: #1a1a1a;
+            --safety-yellow: #FFC107;
+            --industrial-orange: #FF6B00;
+            --cargo-blue: #0066CC;
+            --neon-cyan: #00F0FF;
+            --success-green: #00FF88;
+            --alert-red: #FF3333;
+            --text: #FFFFFF;
+            --text-dim: #999999;
+            --text-muted: #555555;
+            --border: rgba(255, 193, 7, 0.3);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            overflow-x: hidden;
+        }
+
+        /* Industrial grid background */
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image: 
+                linear-gradient(rgba(255, 193, 7, 0.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 193, 7, 0.05) 1px, transparent 1px);
+            background-size: 60px 60px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* Caution stripes pattern */
+        .caution-stripe {
+            height: 8px;
+            background: repeating-linear-gradient(
+                45deg,
+                var(--safety-yellow),
+                var(--safety-yellow) 20px,
+                #000 20px,
+                #000 40px
+            );
+        }
+
+        /* Custom Cursor */
+        .cursor-dot {
+            width: 8px;
+            height: 8px;
+            background: var(--safety-yellow);
+            border-radius: 50%;
+            position: fixed;
+            pointer-events: none;
+            z-index: 10000;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 10px var(--safety-yellow);
+        }
+
+        .cursor-ring {
+            width: 40px;
+            height: 40px;
+            border: 1px solid var(--industrial-orange);
+            border-radius: 50%;
+            position: fixed;
+            pointer-events: none;
+            z-index: 9999;
+            transform: translate(-50%, -50%);
+            transition: all 0.15s ease;
+        }
+
+        .cursor-ring.hover {
+            width: 60px;
+            height: 60px;
+            border-color: var(--safety-yellow);
+            background: rgba(255, 193, 7, 0.1);
+        }
+
+        /* ============================================ */
+        /* VIDEO INTRO - LOGISTICS WAREHOUSE            */
+        /* ============================================ */
+        .video-intro {
+            position: fixed;
+            inset: 0;
+            z-index: 10000;
+            background: var(--bg);
+            overflow: hidden;
+        }
+
+        .video-intro video {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            opacity: 0.7;
+        }
+
+        .intro-overlay {
+            position: absolute;
+            inset: 0;
+            background: 
+                linear-gradient(to bottom, rgba(0,0,0,0.6) 0%, transparent 30%, transparent 70%, rgba(0,0,0,0.8) 100%);
+            z-index: 1;
+        }
+
+        .intro-content {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 2;
+            padding: 2rem;
+        }
+
+        .intro-shipping-label {
+            position: absolute;
+            top: 2rem;
+            left: 2rem;
+            background: rgba(0, 0, 0, 0.8);
+            border: 2px solid var(--safety-yellow);
+            padding: 1rem 1.5rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--safety-yellow);
+        }
+
+        .intro-shipping-label .label-title {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1.5rem;
+            letter-spacing: 3px;
+            margin-bottom: 0.5rem;
+        }
+
+        .intro-shipping-label .barcode {
+            margin-top: 0.5rem;
+            font-size: 1.2rem;
+            letter-spacing: 2px;
+            color: var(--text);
+        }
+
+        .intro-manifest {
+            position: absolute;
+            top: 2rem;
+            right: 2rem;
+            background: rgba(0, 0, 0, 0.8);
+            border: 1px solid var(--border);
+            padding: 1rem 1.5rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--text-dim);
+            line-height: 1.8;
+            text-align: right;
+        }
+
+        .intro-manifest .status {
+            color: var(--success-green);
+        }
+
+        .intro-logo-container {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+
+        .intro-logo {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: clamp(4rem, 12vw, 10rem);
+            font-weight: 400;
+            letter-spacing: 15px;
+            color: var(--text);
+            position: relative;
+            opacity: 0;
+            animation: logoStamp 1.5s ease forwards;
+            text-shadow: 
+                0 0 40px rgba(255, 193, 7, 0.5),
+                0 0 80px rgba(255, 107, 0, 0.3);
+        }
+
+        @keyframes logoStamp {
+            0% { opacity: 0; transform: scale(2) rotate(-10deg); filter: blur(20px); }
+            50% { opacity: 1; transform: scale(0.95) rotate(2deg); filter: blur(0); }
+            75% { transform: scale(1.02) rotate(-1deg); }
+            100% { opacity: 1; transform: scale(1) rotate(0); }
+        }
+
+        .intro-tagline {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1rem;
+            color: var(--safety-yellow);
+            letter-spacing: 8px;
+            text-transform: uppercase;
+            opacity: 0;
+            animation: fadeIn 1s ease 1s forwards;
+        }
+
+        .intro-stamp {
+            position: absolute;
+            bottom: 30%;
+            right: 15%;
+            width: 200px;
+            height: 200px;
+            border: 4px solid var(--alert-red);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 2rem;
+            color: var(--alert-red);
+            letter-spacing: 5px;
+            transform: rotate(-15deg);
+            opacity: 0;
+            animation: stampIn 0.5s ease 2s forwards;
+        }
+
+        @keyframes stampIn {
+            0% { opacity: 0; transform: rotate(-15deg) scale(2); }
+            50% { transform: rotate(-15deg) scale(0.9); }
+            100% { opacity: 0.6; transform: rotate(-15deg) scale(1); }
+        }
+
+        .intro-terminal {
+            width: 100%;
+            max-width: 700px;
+            margin-top: 3rem;
+            background: rgba(0, 0, 0, 0.9);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 1.5rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            opacity: 0;
+            animation: fadeIn 1s ease 2.5s forwards;
+        }
+
+        .terminal-line {
+            margin-bottom: 0.5rem;
+            color: var(--text-dim);
+            opacity: 0;
+            animation: typeLine 0.3s ease forwards;
+        }
+
+        .terminal-line:nth-child(1) { animation-delay: 3s; }
+        .terminal-line:nth-child(2) { animation-delay: 3.5s; }
+        .terminal-line:nth-child(3) { animation-delay: 4s; }
+        .terminal-line:nth-child(4) { animation-delay: 4.5s; }
+        .terminal-line:nth-child(5) { animation-delay: 5s; }
+
+        @keyframes typeLine {
+            to { opacity: 1; }
+        }
+
+        .terminal-line .prompt { color: var(--success-green); }
+        .terminal-line .success { color: var(--success-green); }
+        .terminal-line .info { color: var(--neon-cyan); }
+        .terminal-line .warning { color: var(--safety-yellow); }
+
+        .intro-progress-container {
+            position: absolute;
+            bottom: 4rem;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100%;
+            max-width: 500px;
+            text-align: center;
+            opacity: 0;
+            animation: fadeIn 1s ease 5.5s forwards;
+        }
+
+        .intro-progress-label {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--safety-yellow);
+            letter-spacing: 3px;
+            margin-bottom: 1rem;
+        }
+
+        .intro-progress {
+            width: 100%;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .intro-progress-bar {
+            position: absolute;
+            left: 0;
+            top: 0;
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, var(--safety-yellow), var(--industrial-orange));
+            animation: progressLoad 5s ease forwards;
+        }
+
+        @keyframes progressLoad {
+            to { width: 100%; }
+        }
+
+        .intro-skip {
+            position: absolute;
+            bottom: 2rem;
+            right: 2rem;
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--text-dim);
+            font-size: 0.8rem;
+            letter-spacing: 2px;
+            cursor: pointer;
+            padding: 0.8rem 1.5rem;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 4px;
+            transition: all 0.3s ease;
+            z-index: 10;
+            background: transparent;
+        }
+
+        .intro-skip:hover {
+            border-color: var(--safety-yellow);
+            color: var(--safety-yellow);
+        }
+
+        .intro-curtain {
+            position: absolute;
+            inset: 0;
+            background: var(--bg);
+            clip-path: circle(0% at 50% 50%);
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        .intro-curtain.reveal {
+            animation: curtainOpen 1.5s cubic-bezier(0.77, 0, 0.175, 1) forwards;
+        }
+
+        @keyframes curtainOpen {
+            to { clip-path: circle(150% at 50% 50%); }
+        }
+
+        @keyframes fadeIn {
+            to { opacity: 1; }
+        }
+
+        /* ============================================ */
+        /* TOP BAR - INDUSTRIAL STYLE                   */
+        /* ============================================ */
+        .top-bar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            padding: 1rem 3rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 999;
+            background: rgba(10, 10, 10, 0.95);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .top-logo {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .top-logo-icon {
+            width: 40px;
+            height: 40px;
+            background: var(--safety-yellow);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--bg);
+            font-size: 1.2rem;
+        }
+
+        .top-logo-text {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1.8rem;
+            letter-spacing: 5px;
+            color: var(--text);
+        }
+
+        .top-logo-text span {
+            color: var(--safety-yellow);
+        }
+
+        .top-status {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            color: var(--success-green);
+            display: flex;
+            align-items: center;
+            gap: 0.8rem;
+        }
+
+        .top-status::before {
+            content: '';
+            width: 10px;
+            height: 10px;
+            background: var(--success-green);
+            border-radius: 50%;
+            animation: blink 1s infinite;
+            box-shadow: 0 0 10px var(--success-green);
+        }
+
+        @keyframes blink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0.3; }
+        }
+
+        .top-nav {
+            display: flex;
+            gap: 2rem;
+        }
+
+        .top-nav a {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            color: var(--text-dim);
+            text-decoration: none;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            transition: color 0.3s ease;
+            position: relative;
+        }
+
+        .top-nav a:hover {
+            color: var(--safety-yellow);
+        }
+
+        .top-nav a::before {
+            content: '>';
+            margin-right: 0.5rem;
+            color: var(--industrial-orange);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .top-nav a:hover::before {
+            opacity: 1;
+        }
+
+        .menu-toggle {
+            display: none;
+            flex-direction: column;
+            gap: 5px;
+            cursor: pointer;
+            z-index: 1001;
+        }
+
+        .menu-toggle span {
+            width: 30px;
+            height: 2px;
+            background: var(--safety-yellow);
+            transition: all 0.3s ease;
+        }
+
+        /* ============================================ */
+        /* HERO - WAREHOUSE COMMAND                     */
+        /* ============================================ */
+        .hero {
+            position: relative;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+        }
+
+        .hero-video {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            z-index: -2;
+        }
+
+        .hero-overlay {
+            position: absolute;
+            inset: 0;
+            background: 
+                linear-gradient(135deg, rgba(10,10,10,0.9) 0%, rgba(10,10,10,0.7) 50%, rgba(10,10,10,0.9) 100%);
+            z-index: -1;
+        }
+
+        .hero-content {
+            position: relative;
+            z-index: 1;
+            padding: 0 8rem 0 10rem;
+            max-width: 1400px;
+            width: 100%;
+        }
+
+        .hero-tag {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            color: var(--safety-yellow);
+            letter-spacing: 5px;
+            text-transform: uppercase;
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .hero-tag::before {
+            content: '';
+            width: 40px;
+            height: 2px;
+            background: var(--safety-yellow);
+        }
+
+        .hero-title {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: clamp(3rem, 7vw, 7rem);
+            font-weight: 400;
+            line-height: 0.95;
+            margin-bottom: 2rem;
+            letter-spacing: 5px;
+        }
+
+        .hero-title .line {
+            display: block;
+            overflow: hidden;
+        }
+
+        .hero-title .line span {
+            display: inline-block;
+            animation: slideUp 1s cubic-bezier(0.23, 1, 0.32, 1) forwards;
+            transform: translateY(100%);
+        }
+
+        .hero-title .line:nth-child(1) span { animation-delay: 0.2s; }
+        .hero-title .line:nth-child(2) span { animation-delay: 0.4s; }
+        .hero-title .line:nth-child(3) span { animation-delay: 0.6s; }
+
+        @keyframes slideUp {
+            to { transform: translateY(0); }
+        }
+
+        .hero-title .highlight {
+            color: var(--safety-yellow);
+            text-shadow: 0 0 30px rgba(255, 193, 7, 0.5);
+        }
+
+        .hero-description {
+            font-size: 1.1rem;
+            color: var(--text-dim);
+            max-width: 600px;
+            margin-bottom: 3rem;
+            line-height: 1.8;
+        }
+
+        .hero-cta {
+            display: flex;
+            gap: 1.5rem;
+            margin-bottom: 4rem;
+        }
+
+        .btn {
+            padding: 1.2rem 2.5rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            font-weight: 600;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            text-decoration: none;
+            border-radius: 4px;
+            transition: all 0.3s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 1rem;
+            border: none;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn-primary {
+            background: var(--safety-yellow);
+            color: var(--bg);
+            box-shadow: 0 0 20px rgba(255, 193, 7, 0.4);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 40px rgba(255, 193, 7, 0.6);
+        }
+
+        .btn-ghost {
+            background: transparent;
+            color: var(--text);
+            border: 2px solid var(--text);
+        }
+
+        .btn-ghost:hover {
+            border-color: var(--safety-yellow);
+            color: var(--safety-yellow);
+        }
+
+        /* Live Operations Dashboard */
+        .live-dashboard {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 1px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .dashboard-item {
+            background: rgba(10, 10, 10, 0.8);
+            backdrop-filter: blur(10px);
+            padding: 1.5rem;
+            position: relative;
+            transition: all 0.3s ease;
+        }
+
+        .dashboard-item:hover {
+            background: rgba(255, 193, 7, 0.1);
+        }
+
+        .dashboard-item::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 3px;
+            height: 100%;
+            background: var(--safety-yellow);
+        }
+
+        .dashboard-label {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.7rem;
+            color: var(--text-dim);
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            margin-bottom: 0.5rem;
+        }
+
+        .dashboard-value {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 2.5rem;
+            color: var(--safety-yellow);
+            letter-spacing: 2px;
+        }
+
+        .dashboard-change {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--success-green);
+            margin-top: 0.3rem;
+        }
+
+        /* ============================================ */
+        /* SECTIONS GENERAL                             */
+        /* ============================================ */
+        section {
+            padding: 8rem 8rem 8rem 10rem;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            position: relative;
+            z-index: 1;
+        }
+
+        .section-header {
+            margin-bottom: 5rem;
+        }
+
+        .section-tag {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            color: var(--safety-yellow);
+            letter-spacing: 5px;
+            text-transform: uppercase;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .section-tag::before {
+            content: '//';
+            color: var(--industrial-orange);
+        }
+
+        .section-title {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: clamp(3rem, 5vw, 5rem);
+            font-weight: 400;
+            text-transform: uppercase;
+            letter-spacing: 5px;
+            margin-bottom: 1.5rem;
+            line-height: 1;
+        }
+
+        .section-title .highlight {
+            color: var(--safety-yellow);
+        }
+
+        .section-desc {
+            font-size: 1.1rem;
+            color: var(--text-dim);
+            max-width: 600px;
+            line-height: 1.8;
+        }
+
+        /* ============================================ */
+        /* SERVICES - SHIPPING CONTAINERS               */
+        /* ============================================ */
+        .services {
+            background: var(--bg-2);
+        }
+
+        .services-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 2rem;
+        }
+
+        .service-card {
+            background: linear-gradient(135deg, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0.01) 100%);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+            padding: 2.5rem;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.4s ease;
+            cursor: pointer;
+        }
+
+        .service-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: var(--safety-yellow);
+            transform: scaleX(0);
+            transform-origin: left;
+            transition: transform 0.4s ease;
+        }
+
+        .service-card::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            right: 0;
+            width: 100px;
+            height: 100px;
+            background: repeating-linear-gradient(
+                45deg,
+                var(--safety-yellow),
+                var(--safety-yellow) 10px,
+                transparent 10px,
+                transparent 20px
+            );
+            opacity: 0.1;
+        }
+
+        .service-card:hover {
+            transform: translateY(-10px);
+            border-color: var(--safety-yellow);
+            box-shadow: 0 20px 60px rgba(255, 193, 7, 0.2);
+        }
+
+        .service-card:hover::before {
+            transform: scaleX(1);
+        }
+
+        .service-code {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--industrial-orange);
+            letter-spacing: 3px;
+            margin-bottom: 1.5rem;
+        }
+
+        .service-icon {
+            width: 70px;
+            height: 70px;
+            background: rgba(255, 193, 7, 0.1);
+            border: 2px solid var(--safety-yellow);
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.8rem;
+            color: var(--safety-yellow);
+            margin-bottom: 2rem;
+            transition: all 0.4s ease;
+        }
+
+        .service-card:hover .service-icon {
+            background: var(--safety-yellow);
+            color: var(--bg);
+            transform: rotate(-5deg) scale(1.1);
+        }
+
+        .service-title {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1.8rem;
+            letter-spacing: 2px;
+            margin-bottom: 1rem;
+        }
+
+        .service-desc {
+            color: var(--text-dim);
+            line-height: 1.7;
+            margin-bottom: 2rem;
+        }
+
+        .service-link {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            color: var(--safety-yellow);
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            transition: gap 0.3s ease;
+        }
+
+        .service-link:hover {
+            gap: 1rem;
+        }
+
+        /* ============================================ */
+        /* TRACKING TERMINAL - LOGISTICS STYLE          */
+        /* ============================================ */
+        .tracking {
+            background: var(--bg);
+            position: relative;
+        }
+
+        .tracking-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 4rem;
+            align-items: center;
+        }
+
+        .tracking-terminal {
+            background: rgba(0, 0, 0, 0.9);
+            border: 2px solid var(--safety-yellow);
+            border-radius: 4px;
+            padding: 2rem;
+            font-family: 'JetBrains Mono', monospace;
+            position: relative;
+        }
+
+        .tracking-terminal::before {
+            content: 'TRACKING SYSTEM v3.2';
+            position: absolute;
+            top: -12px;
+            left: 20px;
+            background: var(--safety-yellow);
+            color: var(--bg);
+            padding: 0.2rem 1rem;
+            font-size: 0.75rem;
+            letter-spacing: 2px;
+        }
+
+        .terminal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+            padding-bottom: 1rem;
+            border-bottom: 1px dashed rgba(255, 255, 255, 0.2);
+        }
+
+        .terminal-title {
+            font-size: 0.85rem;
+            color: var(--success-green);
+            letter-spacing: 2px;
+        }
+
+        .terminal-dots {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .terminal-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+
+        .terminal-dot:nth-child(1) { background: #ff5f56; }
+        .terminal-dot:nth-child(2) { background: #ffbd2e; }
+        .terminal-dot:nth-child(3) { background: #27c93f; }
+
+        .terminal-input-group {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .terminal-input {
+            flex: 1;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 4px;
+            padding: 1rem;
+            color: var(--text);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.9rem;
+            outline: none;
+            transition: all 0.3s ease;
+        }
+
+        .terminal-input:focus {
+            border-color: var(--safety-yellow);
+            box-shadow: 0 0 10px rgba(255, 193, 7, 0.3);
+        }
+
+        .terminal-btn {
+            background: var(--safety-yellow);
+            color: var(--bg);
+            border: none;
+            border-radius: 4px;
+            padding: 0 1.5rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            letter-spacing: 2px;
+        }
+
+        .terminal-btn:hover {
+            box-shadow: 0 0 20px rgba(255, 193, 7, 0.5);
+        }
+
+        .terminal-output {
+            min-height: 200px;
+            color: var(--text-dim);
+            font-size: 0.85rem;
+            line-height: 1.8;
+        }
+
+        .terminal-output .line {
+            margin-bottom: 0.5rem;
+            opacity: 0;
+            animation: fadeIn 0.3s ease forwards;
+        }
+
+        .tracking-visual {
+            position: relative;
+        }
+
+        .tracking-timeline {
+            position: relative;
+            padding-left: 2rem;
+        }
+
+        .tracking-timeline::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: linear-gradient(to bottom, var(--safety-yellow), var(--industrial-orange), transparent);
+        }
+
+        .tracking-step {
+            position: relative;
+            margin-bottom: 2rem;
+            padding-left: 2rem;
+            opacity: 0;
+            transform: translateX(-20px);
+            transition: all 0.5s ease;
+        }
+
+        .tracking-step.visible {
+            opacity: 1;
+            transform: translateX(0);
+        }
+
+        .tracking-step::before {
+            content: '';
+            position: absolute;
+            left: -2.4rem;
+            top: 0.3rem;
+            width: 14px;
+            height: 14px;
+            background: var(--safety-yellow);
+            border-radius: 50%;
+            border: 3px solid var(--bg);
+        }
+
+        .tracking-step.completed::before {
+            background: var(--success-green);
+            box-shadow: 0 0 10px var(--success-green);
+        }
+
+        .tracking-step.active::before {
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0.7); }
+            50% { box-shadow: 0 0 0 10px rgba(255, 193, 7, 0); }
+        }
+
+        .step-time {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--neon-cyan);
+            letter-spacing: 2px;
+            margin-bottom: 0.3rem;
+        }
+
+        .step-title {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1.3rem;
+            letter-spacing: 2px;
+            margin-bottom: 0.3rem;
+        }
+
+        .step-location {
+            font-size: 0.9rem;
+            color: var(--text-dim);
+        }
+
+        .step-location i {
+            color: var(--industrial-orange);
+            margin-right: 0.5rem;
+        }
+
+        /* ============================================ */
+        /* GLOBAL MAP - LOGISTICS ROUTES                */
+        /* ============================================ */
+        .global-map {
+            background: var(--bg-2);
+        }
+
+        .map-container {
+            position: relative;
+            height: 700px;
+            background: var(--bg);
+            border-radius: 4px;
+            overflow: hidden;
+            border: 2px solid var(--border);
+        }
+
+        #interactiveMap {
+            width: 100%;
+            height: 100%;
+            background: #0a0a0a;
+        }
+
+        .map-stats {
+            position: absolute;
+            top: 2rem;
+            left: 2rem;
+            background: rgba(10, 10, 10, 0.95);
+            backdrop-filter: blur(20px);
+            border: 2px solid var(--safety-yellow);
+            border-radius: 4px;
+            padding: 1.5rem;
+            z-index: 1000;
+            min-width: 280px;
+        }
+
+        .map-stats-title {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1.2rem;
+            letter-spacing: 3px;
+            color: var(--safety-yellow);
+            margin-bottom: 1rem;
+            padding-bottom: 0.5rem;
+            border-bottom: 1px dashed rgba(255, 193, 7, 0.3);
+        }
+
+        .map-stat-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.8rem 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .map-stat-row:last-child {
+            border-bottom: none;
+        }
+
+        .map-stat-label {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--text-dim);
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        .map-stat-value {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1.5rem;
+            letter-spacing: 2px;
+            color: var(--safety-yellow);
+        }
+
+        .map-legend {
+            position: absolute;
+            bottom: 2rem;
+            right: 2rem;
+            background: rgba(10, 10, 10, 0.95);
+            backdrop-filter: blur(20px);
+            border: 2px solid var(--border);
+            border-radius: 4px;
+            padding: 1.5rem;
+            z-index: 1000;
+        }
+
+        .legend-title {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1rem;
+            letter-spacing: 3px;
+            color: var(--text);
+            margin-bottom: 1rem;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            margin-bottom: 0.8rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            color: var(--text-dim);
+        }
+
+        .legend-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+
+        .legend-dot.hub { background: var(--safety-yellow); box-shadow: 0 0 10px var(--safety-yellow); }
+        .legend-dot.route { background: var(--industrial-orange); }
+        .legend-dot.port { background: var(--success-green); }
+
+        /* ============================================ */
+        /* FLEET - CARGO VEHICLES                       */
+        /* ============================================ */
+        .fleet {
+            background: var(--bg);
+            padding: 8rem 0;
+        }
+
+        .fleet .container {
+            padding: 0 8rem 0 10rem;
+        }
+
+        .fleet-scroll {
+            overflow-x: auto;
+            padding: 2rem 0;
+            scrollbar-width: thin;
+            scrollbar-color: var(--safety-yellow) var(--bg-3);
+        }
+
+        .fleet-scroll::-webkit-scrollbar {
+            height: 4px;
+        }
+
+        .fleet-scroll::-webkit-scrollbar-track {
+            background: var(--bg-3);
+        }
+
+        .fleet-scroll::-webkit-scrollbar-thumb {
+            background: var(--safety-yellow);
+            border-radius: 2px;
+        }
+
+        .fleet-track {
+            display: flex;
+            gap: 2rem;
+            width: max-content;
+        }
+
+        .fleet-card {
+            width: 350px;
+            background: linear-gradient(135deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+            padding: 2rem;
+            transition: all 0.4s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .fleet-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: var(--safety-yellow);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .fleet-card:hover {
+            transform: translateY(-10px);
+            border-color: var(--safety-yellow);
+        }
+
+        .fleet-card:hover::before {
+            opacity: 1;
+        }
+
+        .fleet-icon {
+            font-size: 3rem;
+            color: var(--safety-yellow);
+            margin-bottom: 1.5rem;
+        }
+
+        .fleet-name {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1.5rem;
+            letter-spacing: 2px;
+            margin-bottom: 1rem;
+        }
+
+        .fleet-specs {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            color: var(--text-dim);
+            line-height: 1.8;
+        }
+
+        .fleet-specs span {
+            color: var(--safety-yellow);
+        }
+
+        /* ============================================ */
+        /* CONTACT - BILL OF LADING STYLE               */
+        /* ============================================ */
+        .contact {
+            background: var(--bg-2);
+        }
+
+        .contact-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 4rem;
+        }
+
+        .contact-info h3 {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 2.5rem;
+            letter-spacing: 3px;
+            margin-bottom: 2rem;
+        }
+
+        .contact-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+            padding: 1.5rem;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+            transition: all 0.3s ease;
+        }
+
+        .contact-item:hover {
+            border-color: var(--safety-yellow);
+            transform: translateX(10px);
+        }
+
+        .contact-icon {
+            width: 50px;
+            height: 50px;
+            background: rgba(255, 193, 7, 0.1);
+            border: 2px solid var(--safety-yellow);
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--safety-yellow);
+            font-size: 1.3rem;
+            flex-shrink: 0;
+        }
+
+        .contact-text h4 {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            color: var(--safety-yellow);
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            margin-bottom: 0.5rem;
+        }
+
+        .contact-text p {
+            color: var(--text);
+            line-height: 1.6;
+        }
+
+        .contact-form {
+            background: rgba(0, 0, 0, 0.5);
+            border: 2px solid var(--border);
+            border-radius: 4px;
+            padding: 2.5rem;
+            position: relative;
+        }
+
+        .contact-form::before {
+            content: 'FREIGHT REQUEST FORM';
+            position: absolute;
+            top: -12px;
+            left: 20px;
+            background: var(--safety-yellow);
+            color: var(--bg);
+            padding: 0.2rem 1rem;
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1rem;
+            letter-spacing: 3px;
+        }
+
+        .form-group {
+            margin-bottom: 1.5rem;
+        }
+
+        .form-group label {
+            display: block;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--safety-yellow);
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            margin-bottom: 0.5rem;
+        }
+
+        .form-group input,
+        .form-group textarea,
+        .form-group select {
+            width: 100%;
+            padding: 1rem;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 4px;
+            color: var(--text);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.9rem;
+            outline: none;
+            transition: all 0.3s ease;
+        }
+
+        .form-group input:focus,
+        .form-group textarea:focus,
+        .form-group select:focus {
+            border-color: var(--safety-yellow);
+            box-shadow: 0 0 10px rgba(255, 193, 7, 0.3);
+        }
+
+        .form-group textarea {
+            resize: vertical;
+            min-height: 120px;
+        }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+        }
+
+        /* ============================================ */
+        /* FOOTER                                       */
+        /* ============================================ */
+        footer {
+            background: var(--bg);
+            border-top: 1px solid var(--border);
+            padding: 4rem 8rem 4rem 10rem;
+        }
+
+        .footer-content {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 2fr 1fr 1fr 1fr;
+            gap: 4rem;
+            margin-bottom: 3rem;
+        }
+
+        .footer-logo {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 2.5rem;
+            letter-spacing: 5px;
+            color: var(--text);
+            margin-bottom: 1.5rem;
+        }
+
+        .footer-logo span {
+            color: var(--safety-yellow);
+        }
+
+        .footer-desc {
+            color: var(--text-dim);
+            line-height: 1.8;
+            margin-bottom: 2rem;
+        }
+
+        .footer-section h4 {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            color: var(--safety-yellow);
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            margin-bottom: 1.5rem;
+        }
+
+        .footer-section ul {
+            list-style: none;
+        }
+
+        .footer-section ul li {
+            margin-bottom: 0.8rem;
+        }
+
+        .footer-section a {
+            color: var(--text-dim);
+            text-decoration: none;
+            font-size: 0.9rem;
+            transition: all 0.3s ease;
+            display: inline-block;
+        }
+
+        .footer-section a:hover {
+            color: var(--safety-yellow);
+            transform: translateX(5px);
+        }
+
+        .footer-bottom {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding-top: 2rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            justify-content: space-between;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            color: var(--text-dim);
+        }
+
+        /* ============================================ */
+        /* ANIMATIONS                                   */
+        /* ============================================ */
+        .reveal {
+            opacity: 0;
+            transform: translateY(50px);
+            transition: all 0.8s cubic-bezier(0.23, 1, 0.32, 1);
+        }
+
+        .reveal.active {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* Responsive */
+        @media (max-width: 1024px) {
+            section {
+                padding: 5rem 2rem;
+            }
+            
+            .hero-content {
+                padding: 0 2rem;
+            }
+            
+            .live-dashboard {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            
+            .tracking-container,
+            .contact-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .footer-content {
+                grid-template-columns: 1fr 1fr;
+            }
+            
+            footer {
+                padding: 3rem 2rem;
+            }
+            
+            .fleet .container {
+                padding: 0 2rem;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .top-bar {
+                padding: 1rem 1.5rem;
+            }
+            
+            .top-nav {
+                display: none;
+            }
+            
+            .top-status {
+                display: none;
+            }
+            
+            .menu-toggle {
+                display: flex;
+            }
+            
+            .live-dashboard {
+                grid-template-columns: 1fr;
+            }
+            
+            .hero-cta {
+                flex-direction: column;
+            }
+            
+            .btn {
+                width: 100%;
+                justify-content: center;
+            }
+            
+            .footer-content {
+                grid-template-columns: 1fr;
+            }
+            
+            .footer-bottom {
+                flex-direction: column;
+                gap: 1rem;
+                text-align: center;
+            }
+            
+            .map-stats, .map-legend {
+                position: relative;
+                top: auto;
+                left: auto;
+                right: auto;
+                bottom: auto;
+                margin: 1rem;
+            }
+            
+            .form-row {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Custom Cursor -->
+    <div class="cursor-dot"></div>
+    <div class="cursor-ring"></div>
+
+    <!-- Caution Stripe Top -->
+    <div class="caution-stripe" style="position: fixed; top: 0; left: 0; right: 0; z-index: 10001;"></div>
+
+    <!-- Video Intro -->
+    <div class="video-intro" id="videoIntro">
+        <video autoplay muted playsinline loop>
+            <source src="https://assets.mixkit.co/videos/preview/mixkit-warehouse-workers-walking-through-the-warehouse-4389-large.mp4" type="video/mp4">
+        </video>
+        <div class="intro-overlay"></div>
+        
+        <div class="intro-shipping-label">
+            <div class="label-title">NEXUS LOGISTICS</div>
+            <div>ORIGIN: SÃO PAULO, BR</div>
+            <div>DEST: GLOBAL NETWORK</div>
+            <div class="barcode">||||| NX-2024-8847 |||||</div>
+        </div>
+        
+        <div class="intro-manifest">
+            <div>MANIFEST #NX-8847</div>
+            <div>STATUS: <span class="status">IN TRANSIT</span></div>
+            <div>WEIGHT: 24,500 KG</div>
+            <div>ETA: 18H 42M</div>
+        </div>
+        
+        <div class="intro-content">
+            <div class="intro-logo-container">
+                <h1 class="intro-logo">NEXUS</h1>
+                <p class="intro-tagline">Global Freight Command Center</p>
+            </div>
+            
+            <div class="intro-stamp">APPROVED</div>
+            
+            <div class="intro-terminal">
+                <div class="terminal-line"><span class="prompt">></span> Initializing freight network...</div>
+                <div class="terminal-line"><span class="success">✓</span> 847 active routes detected</div>
+                <div class="terminal-line"><span class="success">✓</span> 12,450 vehicles online</div>
+                <div class="terminal-line"><span class="info">→</span> Connecting to port authorities...</div>
+                <div class="terminal-line"><span class="warning">!</span> System ready. Welcome, Operator.</div>
+            </div>
+        </div>
+        
+        <div class="intro-progress-container">
+            <div class="intro-progress-label">LOADING FREIGHT SYSTEM</div>
+            <div class="intro-progress">
+                <div class="intro-progress-bar"></div>
+            </div>
+        </div>
+        
+        <button class="intro-skip" onclick="skipIntro()">SKIP →</button>
+        <div class="intro-curtain" id="introCurtain"></div>
+    </div>
+
+    <!-- Top Bar -->
+    <div class="top-bar">
+        <div class="top-logo">
+            <div class="top-logo-icon">
+                <i class="fas fa-truck-moving"></i>
+            </div>
+            <div class="top-logo-text">NEXUS<span>LOGISTICS</span></div>
+        </div>
+        <div class="top-status">LIVE OPERATIONS</div>
+        <nav class="top-nav">
+            <a href="#services">Services</a>
+            <a href="#tracking">Tracking</a>
+            <a href="#global-map">Global</a>
+            <a href="#fleet">Fleet</a>
+            <a href="#contact">Contact</a>
+        </nav>
+        <div class="menu-toggle" id="menuToggle">
+            <span></span>
+            <span></span>
+            <span></span>
+        </div>
+    </div>
+
+    <!-- Hero Section -->
+    <section class="hero" id="hero">
+        <video class="hero-video" autoplay muted playsinline loop>
+            <source src="https://assets.mixkit.co/videos/preview/mixkit-aerial-view-of-cargo-ships-in-the-sea-2764-large.mp4" type="video/mp4">
+        </video>
+        <div class="hero-overlay"></div>
+        
+        <div class="hero-content">
+            <div class="hero-tag">Global Freight Network v4.2</div>
+            <h1 class="hero-title">
+                <span class="line"><span>MOVE YOUR</span></span>
+                <span class="line"><span class="highlight">CARGO</span></span>
+                <span class="line"><span>WORLDWIDE</span></span>
+            </h1>
+            <p class="hero-description">
+                Sistema de logística global em tempo real. Rastreamento preciso, 
+                rotas otimizadas e entrega em 196 países com segurança total.
+            </p>
+            <div class="hero-cta">
+                <a href="#contact" class="btn btn-primary">
+                    <span>Request Quote</span>
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+                <a href="#tracking" class="btn btn-ghost">
+                    <span>Track Shipment</span>
+                    <i class="fas fa-satellite"></i>
+                </a>
+            </div>
+
+            <div class="live-dashboard">
+                <div class="dashboard-item">
+                    <div class="dashboard-label">Active Shipments</div>
+                    <div class="dashboard-value" data-target="12847">0</div>
+                    <div class="dashboard-change">↑ 12.4% today</div>
+                </div>
+                <div class="dashboard-item">
+                    <div class="dashboard-label">Countries</div>
+                    <div class="dashboard-value" data-target="196">0</div>
+                    <div class="dashboard-change">Global coverage</div>
+                </div>
+                <div class="dashboard-item">
+                    <div class="dashboard-label">On-Time Rate</div>
+                    <div class="dashboard-value" data-target="98">0</div>
+                    <div class="dashboard-change">↑ 2.1% this week</div>
+                </div>
+                <div class="dashboard-item">
+                    <div class="dashboard-label">Fleet Units</div>
+                    <div class="dashboard-value" data-target="8450">0</div>
+                    <div class="dashboard-change">All systems online</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Caution Stripe -->
+    <div class="caution-stripe"></div>
+
+    <!-- Services Section -->
+    <section class="services" id="services">
+        <div class="container">
+            <div class="section-header reveal">
+                <div class="section-tag">Freight Services</div>
+                <h2 class="section-title">Logistics <span class="highlight">Solutions</span></h2>
+                <p class="section-desc">
+                    Infraestrutura completa para mover sua carga em qualquer lugar do planeta 
+                    com precisão e segurança.
+                </p>
+            </div>
+            
+            <div class="services-grid">
+                <div class="service-card reveal">
+                    <div class="service-code">SVC-001</div>
+                    <div class="service-icon">
+                        <i class="fas fa-truck-moving"></i>
+                    </div>
+                    <h3 class="service-title">Ground Transport</h3>
+                    <p class="service-desc">
+                        Frota terrestre com rastreamento GPS em tempo real e 
+                        otimização de rotas por inteligência artificial.
+                    </p>
+                    <a href="#" class="service-link">Access Module →</a>
+                </div>
+
+                <div class="service-card reveal">
+                    <div class="service-code">SVC-002</div>
+                    <div class="service-icon">
+                        <i class="fas fa-plane"></i>
+                    </div>
+                    <h3 class="service-title">Air Freight</h3>
+                    <p class="service-desc">
+                        Carga aérea expressa com parceria em 45 companhias 
+                        e entrega em até 24 horas para destinos globais.
+                    </p>
+                    <a href="#" class="service-link">Access Module →</a>
+                </div>
+
+                <div class="service-card reveal">
+                    <div class="service-code">SVC-003</div>
+                    <div class="service-icon">
+                        <i class="fas fa-ship"></i>
+                    </div>
+                    <h3 class="service-title">Ocean Freight</h3>
+                    <p class="service-desc">
+                        Transporte marítimo com containers de 20' e 40' 
+                        e rotas para todos os portos principais do mundo.
+                    </p>
+                    <a href="#" class="service-link">Access Module →</a>
+                </div>
+
+                <div class="service-card reveal">
+                    <div class="service-code">SVC-004</div>
+                    <div class="service-icon">
+                        <i class="fas fa-warehouse"></i>
+                    </div>
+                    <h3 class="service-title">Warehousing</h3>
+                    <p class="service-desc">
+                        Centros de distribuição estratégicos com tecnologia 
+                        WMS e controle automatizado de inventário.
+                    </p>
+                    <a href="#" class="service-link">Access Module →</a>
+                </div>
+
+                <div class="service-card reveal">
+                    <div class="service-code">SVC-005</div>
+                    <div class="service-icon">
+                        <i class="fas fa-satellite-dish"></i>
+                    </div>
+                    <h3 class="service-title">Real-Time Tracking</h3>
+                    <p class="service-desc">
+                        Plataforma de rastreamento com visibilidade total 
+                        da cadeia de suprimentos em tempo real.
+                    </p>
+                    <a href="#" class="service-link">Access Module →</a>
+                </div>
+
+                <div class="service-card reveal">
+                    <div class="service-code">SVC-006</div>
+                    <div class="service-icon">
+                        <i class="fas fa-boxes-stacked"></i>
+                    </div>
+                    <h3 class="service-title">Customs Brokerage</h3>
+                    <p class="service-desc">
+                        Desembaraço aduaneiro completo com documentação 
+                        e conformidade regulatória em todos os países.
+                    </p>
+                    <a href="#" class="service-link">Access Module →</a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Tracking Terminal -->
+    <section class="tracking" id="tracking">
+        <div class="container">
+            <div class="section-header reveal">
+                <div class="section-tag">Live Tracking</div>
+                <h2 class="section-title">Cargo <span class="highlight">Command</span></h2>
+                <p class="section-desc">
+                    Rastreie sua carga em tempo real com precisão de metros. 
+                    Digite o código de rastreamento para visualizar o status.
+                </p>
+            </div>
+
+            <div class="tracking-container">
+                <div class="tracking-terminal reveal">
+                    <div class="terminal-header">
+                        <div class="terminal-title">TRACKING SYSTEM v3.2</div>
+                        <div class="terminal-dots">
+                            <div class="terminal-dot"></div>
+                            <div class="terminal-dot"></div>
+                            <div class="terminal-dot"></div>
+                        </div>
+                    </div>
+                    
+                    <div class="terminal-input-group">
+                        <input type="text" class="terminal-input" id="trackingInput" placeholder="Enter tracking code (NX-XXXXX)">
+                        <button class="terminal-btn" onclick="trackCargo()">TRACK</button>
+                    </div>
+                    
+                    <div class="terminal-output" id="terminalOutput">
+                        <div class="line" style="opacity: 1;"><span class="prompt">></span> System ready. Enter tracking code to begin.</div>
+                    </div>
+                </div>
+
+                <div class="tracking-visual reveal">
+                    <div class="tracking-timeline" id="trackingTimeline">
+                        <div class="tracking-step completed">
+                            <div class="step-time">08:42 UTC</div>
+                            <div class="step-title">ORIGIN SCAN</div>
+                            <div class="step-location"><i class="fas fa-map-marker-alt"></i>São Paulo, BR - Hub Central</div>
+                        </div>
+                        <div class="tracking-step completed">
+                            <div class="step-time">14:15 UTC</div>
+                            <div class="step-title">IN TRANSIT</div>
+                            <div class="step-location"><i class="fas fa-plane"></i>Aéreo - Voo NX-4821</div>
+                        </div>
+                        <div class="tracking-step active">
+                            <div class="step-time">22:30 UTC</div>
+                            <div class="step-title">CUSTOMS CLEARANCE</div>
+                            <div class="step-location"><i class="fas fa-building"></i>Miami, US - International Hub</div>
+                        </div>
+                        <div class="tracking-step">
+                            <div class="step-time">--:-- UTC</div>
+                            <div class="step-title">OUT FOR DELIVERY</div>
+                            <div class="step-location"><i class="fas fa-truck"></i>New York, US - Final Mile</div>
+                        </div>
+                        <div class="tracking-step">
+                            <div class="step-time">--:-- UTC</div>
+                            <div class="step-title">DELIVERED</div>
+                            <div class="step-location"><i class="fas fa-check-circle"></i>Destination Confirmed</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Global Map -->
+    <section class="global-map" id="global-map">
+        <div class="container">
+            <div class="section-header reveal">
+                <div class="section-tag">Global Network</div>
+                <h2 class="section-title">Worldwide <span class="highlight">Coverage</span></h2>
+                <p class="section-desc">
+                    Mapa interativo da nossa rede global de logística. 
+                    Explore rotas, hubs e centros de distribuição em tempo real.
+                </p>
+            </div>
+            
+            <div class="map-container reveal">
+                <div id="interactiveMap"></div>
+                
+                <div class="map-stats">
+                    <div class="map-stats-title">LIVE OPERATIONS</div>
+                    <div class="map-stat-row">
+                        <span class="map-stat-label">Active Routes</span>
+                        <span class="map-stat-value">847</span>
+                    </div>
+                    <div class="map-stat-row">
+                        <span class="map-stat-label">Hubs Online</span>
+                        <span class="map-stat-value">156</span>
+                    </div>
+                    <div class="map-stat-row">
+                        <span class="map-stat-label">In Transit</span>
+                        <span class="map-stat-value">12.4K</span>
+                    </div>
+                    <div class="map-stat-row">
+                        <span class="map-stat-label">Delivered Today</span>
+                        <span class="map-stat-value">8,942</span>
+                    </div>
+                </div>
+
+                <div class="map-legend">
+                    <div class="legend-title">LEGEND</div>
+                    <div class="legend-item">
+                        <div class="legend-dot hub"></div>
+                        <span>Major Hub</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-dot route"></div>
+                        <span>Active Route</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-dot port"></div>
+                        <span>Port/Airport</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Fleet Section -->
+    <section class="fleet" id="fleet">
+        <div class="container">
+            <div class="section-header reveal">
+                <div class="section-tag">Fleet Database</div>
+                <h2 class="section-title">Vehicle <span class="highlight">Registry</span></h2>
+                <p class="section-desc">
+                    Frota diversificada para qualquer tipo de carga. 
+                    Todos os veículos equipados com telemetria avançada.
+                </p>
+            </div>
+            
+            <div class="fleet-scroll">
+                <div class="fleet-track">
+                    <div class="fleet-card">
+                        <div class="fleet-icon"><i class="fas fa-truck-monster"></i></div>
+                        <h3 class="fleet-name">Heavy Hauler X9</h3>
+                        <div class="fleet-specs">
+                            <span>Capacity:</span> 45 tons<br>
+                            <span>Range:</span> 1,200 km<br>
+                            <span>Units:</span> 245 active
+                        </div>
+                    </div>
+                    <div class="fleet-card">
+                        <div class="fleet-icon"><i class="fas fa-truck-loading"></i></div>
+                        <h3 class="fleet-name">Refrigerated V7</h3>
+                        <div class="fleet-specs">
+                            <span>Capacity:</span> 3.5 tons<br>
+                            <span>Temp:</span> -20°C to +20°C<br>
+                            <span>Units:</span> 180 active
+                        </div>
+                    </div>
+                    <div class="fleet-card">
+                        <div class="fleet-icon"><i class="fas fa-truck"></i></div>
+                        <h3 class="fleet-name">Standard T5</h3>
+                        <div class="fleet-specs">
+                            <span>Capacity:</span> 11 tons<br>
+                            <span>Length:</span> 7.2m<br>
+                            <span>Units:</span> 520 active
+                        </div>
+                    </div>
+                    <div class="fleet-card">
+                        <div class="fleet-icon"><i class="fas fa-plane"></i></div>
+                        <h3 class="fleet-name">Cargo Jet A3</h3>
+                        <div class="fleet-specs">
+                            <span>Capacity:</span> 120 tons<br>
+                            <span>Speed:</span> 900 km/h<br>
+                            <span>Partners:</span> 45 airlines
+                        </div>
+                    </div>
+                    <div class="fleet-card">
+                        <div class="fleet-icon"><i class="fas fa-ship"></i></div>
+                        <h3 class="fleet-name">Container Ship C1</h3>
+                        <div class="fleet-specs">
+                            <span>Capacity:</span> 20,000 TEU<br>
+                            <span>Routes:</span> Global<br>
+                            <span>Ports:</span> 340 covered
+                        </div>
+                    </div>
+                    <div class="fleet-card">
+                        <div class="fleet-icon"><i class="fas fa-helicopter"></i></div>
+                        <h3 class="fleet-name">Express Heli E2</h3>
+                        <div class="fleet-specs">
+                            <span>Capacity:</span> 2 tons<br>
+                            <span>Speed:</span> 250 km/h<br>
+                            <span>Use:</span> Emergency/Express
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Contact Section -->
+    <section class="contact" id="contact">
+        <div class="container">
+            <div class="section-header reveal">
+                <div class="section-tag">Communication</div>
+                <h2 class="section-title">Establish <span class="highlight">Contact</span></h2>
+                <p class="section-desc">
+                    Pronto para mover sua carga? Entre em contato com nossa 
+                    equipe de operações para iniciar o processo.
+                </p>
+            </div>
+            
+            <div class="contact-grid">
+                <div class="contact-info reveal">
+                    <h3>Operations Center</h3>
+                    
+                    <div class="contact-item">
+                        <div class="contact-icon">
+                            <i class="fas fa-map-marker-alt"></i>
+                        </div>
+                        <div class="contact-text">
+                            <h4>Headquarters</h4>
+                            <p>Av. das Nações Unidas, 10000<br>São Paulo, SP - 04578-000, BR</p>
+                        </div>
+                    </div>
+                    
+                    <div class="contact-item">
+                        <div class="contact-icon">
+                            <i class="fas fa-phone-alt"></i>
+                        </div>
+                        <div class="contact-text">
+                            <h4>Command Line</h4>
+                            <p>+55 (11) 4000-5000<br>+55 (11) 98765-4321</p>
+                        </div>
+                    </div>
+                    
+                    <div class="contact-item">
+                        <div class="contact-icon">
+                            <i class="fas fa-envelope"></i>
+                        </div>
+                        <div class="contact-text">
+                            <h4>Digital Channel</h4>
+                            <p>ops@nexuslogistics.com<br>command@nexuslogistics.com</p>
+                        </div>
+                    </div>
+                    
+                    <div class="contact-item">
+                        <div class="contact-icon">
+                            <i class="fas fa-clock"></i>
+                        </div>
+                        <div class="contact-text">
+                            <h4>Operations Hours</h4>
+                            <p>24/7 Global Operations<br>Local Support: 08h - 20h</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <form class="contact-form reveal" id="contactForm">
+                    <div class="form-group">
+                        <label>Operator Name</label>
+                        <input type="text" id="name" placeholder=" " required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Digital Address</label>
+                        <input type="email" id="email" placeholder=" " required>
+                    </div>
+                    
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Origin</label>
+                            <input type="text" id="origin" placeholder="City, Country">
+                        </div>
+                        <div class="form-group">
+                            <label>Destination</label>
+                            <input type="text" id="destination" placeholder="City, Country">
+                        </div>
+                    </div>
+                    
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Cargo Type</label>
+                            <select id="cargoType">
+                                <option>General Cargo</option>
+                                <option>Refrigerated</option>
+                                <option>Hazardous</option>
+                                <option>Oversized</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Weight (kg)</label>
+                            <input type="number" id="weight" placeholder="0">
+                        </div>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Mission Details</label>
+                        <textarea id="message" rows="4" placeholder=" " required></textarea>
+                    </div>
+                    
+                    <button type="submit" class="btn btn-primary" style="width: 100%;">
+                        <span>Transmit Request</span>
+                        <i class="fas fa-satellite-dish"></i>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer>
+        <div class="footer-content">
+            <div>
+                <div class="footer-logo">NEXUS<span>LOGISTICS</span></div>
+                <p class="footer-desc">
+                    Global logistics command center. Moving the world's cargo 
+                    with precision, technology and reliability since 2010.
+                </p>
+            </div>
+            
+            <div class="footer-section">
+                <h4>Navigation</h4>
+                <ul>
+                    <li><a href="#services">Services</a></li>
+                    <li><a href="#tracking">Tracking</a></li>
+                    <li><a href="#global-map">Global</a></li>
+                    <li><a href="#fleet">Fleet</a></li>
+                    <li><a href="#contact">Contact</a></li>
+                </ul>
+            </div>
+            
+            <div class="footer-section">
+                <h4>Services</h4>
+                <ul>
+                    <li><a href="#">Ground Transport</a></li>
+                    <li><a href="#">Air Freight</a></li>
+                    <li><a href="#">Ocean Freight</a></li>
+                    <li><a href="#">Warehousing</a></li>
+                    <li><a href="#">Customs Brokerage</a></li>
+                </ul>
+            </div>
+            
+            <div class="footer-section">
+                <h4>Systems</h4>
+                <ul>
+                    <li><a href="#">Client Portal</a></li>
+                    <li><a href="#">API Access</a></li>
+                    <li><a href="#">Documentation</a></li>
+                    <li><a href="#">Status Page</a></li>
+                    <li><a href="#">Support</a></li>
+                </ul>
+            </div>
+        </div>
+        
+        <div class="footer-bottom">
+            <div>© 2024 NEXUS LOGISTICS. All systems operational, | Desibner by: Agência Lâmpada Digital.</div>
+            <div>Global Command Center • v4.2.1</div>
+        </div>
+    </footer>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <script>
+        // Custom Cursor
+        const cursorDot = document.querySelector('.cursor-dot');
+        const cursorRing = document.querySelector('.cursor-ring');
+        
+        document.addEventListener('mousemove', (e) => {
+            cursorDot.style.left = e.clientX + 'px';
+            cursorDot.style.top = e.clientY + 'px';
+            
+            setTimeout(() => {
+                cursorRing.style.left = e.clientX + 'px';
+                cursorRing.style.top = e.clientY + 'px';
+            }, 100);
+        });
+        
+        document.querySelectorAll('a, button, .service-card, .fleet-card, .contact-item').forEach(el => {
+            el.addEventListener('mouseenter', () => cursorRing.classList.add('hover'));
+            el.addEventListener('mouseleave', () => cursorRing.classList.remove('hover'));
+        });
+
+        // Video Intro
+        setTimeout(() => {
+            document.getElementById('introCurtain').classList.add('reveal');
+            setTimeout(() => {
+                document.getElementById('videoIntro').style.display = 'none';
+                document.body.style.overflow = 'auto';
+            }, 1500);
+        }, 7000);
+
+        function skipIntro() {
+            document.getElementById('introCurtain').classList.add('reveal');
+            setTimeout(() => {
+                document.getElementById('videoIntro').style.display = 'none';
+                document.body.style.overflow = 'auto';
+            }, 1500);
+        }
+
+        // Animated Counters
+        const counters = document.querySelectorAll('.dashboard-value');
+        
+        const animateCounters = () => {
+            counters.forEach(counter => {
+                const target = +counter.getAttribute('data-target');
+                const count = +counter.innerText;
+                const inc = target / 100;
+                
+                if (count < target) {
+                    counter.innerText = Math.ceil(count + inc);
+                    setTimeout(animateCounters, 20);
+                } else {
+                    counter.innerText = target.toLocaleString();
+                }
+            });
+        };
+
+        setTimeout(animateCounters, 7500);
+
+        // Tracking Terminal
+        function trackCargo() {
+            const input = document.getElementById('trackingInput').value;
+            const output = document.getElementById('terminalOutput');
+            
+            if (!input) {
+                output.innerHTML = '<div class="line" style="opacity: 1;"><span class="warning">!</span> Error: No tracking code entered.</div>';
+                return;
+            }
+
+            output.innerHTML = '';
+            
+            const lines = [
+                { text: `<span class="prompt">></span> Processing code: ${input}...`, delay: 0 },
+                { text: `<span class="info">→</span> Querying satellite network...`, delay: 500 },
+                { text: `<span class="success">✓</span> Cargo located. Status: IN TRANSIT`, delay: 1200 },
+                { text: `<span class="info">→</span> Current location: Miami International Hub`, delay: 1800 },
+                { text: `<span class="info">→</span> ETA: 18 hours to destination`, delay: 2400 },
+                { text: `<span class="success">✓</span> All systems nominal. Temperature: 4°C`, delay: 3000 }
+            ];
+
+            lines.forEach((line, index) => {
+                setTimeout(() => {
+                    const div = document.createElement('div');
+                    div.className = 'line';
+                    div.innerHTML = line.text;
+                    output.appendChild(div);
+                    setTimeout(() => div.style.opacity = '1', 50);
+                }, line.delay);
+            });
+        }
+
+        document.getElementById('trackingInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') trackCargo();
+        });
+
+        // Initialize Map
+        let map;
+
+        function initMap() {
+            map = L.map('interactiveMap', {
+                center: [20, 0],
+                zoom: 2,
+                minZoom: 2,
+                maxZoom: 18,
+                zoomControl: false
+            });
+
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '© OpenStreetMap © CARTO',
+                subdomains: 'abcd',
+                maxZoom: 20
+            }).addTo(map);
+
+            const hubs = [
+                { lat: -23.55, lng: -46.63, name: 'São Paulo Hub', type: 'hub' },
+                { lat: 40.71, lng: -74.01, name: 'New York Hub', type: 'hub' },
+                { lat: 51.51, lng: -0.13, name: 'London Hub', type: 'hub' },
+                { lat: 35.68, lng: 139.69, name: 'Tokyo Hub', type: 'hub' },
+                { lat: 1.35, lng: 103.82, name: 'Singapore Hub', type: 'hub' },
+                { lat: 25.20, lng: 55.27, name: 'Dubai Hub', type: 'hub' },
+                { lat: -33.87, lng: 151.21, name: 'Sydney Hub', type: 'hub' },
+                { lat: 48.86, lng: 2.35, name: 'Paris Hub', type: 'hub' }
+            ];
+
+            const routes = [
+                [[-23.55, -46.63], [40.71, -74.01]],
+                [[40.71, -74.01], [51.51, -0.13]],
+                [[51.51, -0.13], [25.20, 55.27]],
+                [[25.20, 55.27], [35.68, 139.69]],
+                [[35.68, 139.69], [1.35, 103.82]],
+                [[1.35, 103.82], [-33.87, 151.21]],
+                [[-23.55, -46.63], [48.86, 2.35]]
+            ];
+
+            routes.forEach(route => {
+                L.polyline(route, {
+                    color: '#FF6B00',
+                    weight: 2,
+                    opacity: 0.6,
+                    dashArray: '5, 10'
+                }).addTo(map);
+            });
+
+            hubs.forEach(hub => {
+                const color = hub.type === 'hub' ? '#FFC107' : '#00FF88';
+                const icon = L.divIcon({
+                    className: 'custom-marker',
+                    html: `<div style="width: 16px; height: 16px; background: ${color}; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 20px ${color};"></div>`,
+                    iconSize: [16, 16]
+                });
+
+                L.marker([hub.lat, hub.lng], { icon })
+                    .addTo(map)
+                    .bindPopup(`
+                        <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem;">
+                            <strong style="color: #FFC107;">${hub.name}</strong><br>
+                            <span style="color: #00FF88;">Status: OPERATIONAL</span><br>
+                            <span style="color: #999;">Active shipments: ${Math.floor(Math.random() * 500 + 100)}</span>
+                        </div>
+                    `);
+            });
+        }
+
+        const mapObserver = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting && !map) {
+                    initMap();
+                }
+            });
+        }, { threshold: 0.1 });
+
+        const mapContainer = document.querySelector('.map-container');
+        if (mapContainer) mapObserver.observe(mapContainer);
+
+        // Contact Form
+        document.getElementById('contactForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const btn = e.target.querySelector('button');
+            btn.innerHTML = '<span>Transmission Sent</span><i class="fas fa-check"></i>';
+            btn.style.background = 'var(--success-green)';
+            
+            setTimeout(() => {
+                btn.innerHTML = '<span>Transmit Request</span><i class="fas fa-satellite-dish"></i>';
+                btn.style.background = '';
+                e.target.reset();
+            }, 3000);
+        });
+
+        // Smooth scroll
+        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+            anchor.addEventListener('click', function (e) {
+                e.preventDefault();
+                const target = document.querySelector(this.getAttribute('href'));
+                if (target) {
+                    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+            });
+        });
+
+        // Reveal animations
+        const revealElements = document.querySelectorAll('.reveal');
+        const revealObserver = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('active');
+                }
+            });
+        }, { threshold: 0.1 });
+
+        revealElements.forEach(el => revealObserver.observe(el));
+
+        // Tracking steps animation
+        const trackingSteps = document.querySelectorAll('.tracking-step');
+        const stepObserver = new IntersectionObserver((entries) => {
+            entries.forEach((entry, index) => {
+                if (entry.isIntersecting) {
+                    setTimeout(() => {
+                        entry.target.classList.add('visible');
+                    }, index * 200);
+                }
+            });
+        }, { threshold: 0.3 });
+
+        trackingSteps.forEach(step => stepObserver.observe(step));
+    </script>
+</body>
+</html>
